@@ -1,6 +1,5 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -13,14 +12,13 @@ def generate_launch_description():
         DeclareLaunchArgument("slam_params_file", default_value=PathJoinSubstitution(
             [FindPackageShare("ninja_localization"), "config", "slam_toolbox.yaml"])),
 
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                PathJoinSubstitution([FindPackageShare("slam_toolbox"), "launch", "online_sync_launch.py"])),
-            launch_arguments={
-                "slam_params_file": LaunchConfiguration("slam_params_file"),
-                "use_sim_time": LaunchConfiguration("use_sim_time"),
-                "autostart": "false",
-            }.items(),
+        Node(
+            package="slam_toolbox",
+            executable="sync_slam_toolbox_node",
+            name="slam_toolbox",
+            output="screen",
+            parameters=[LaunchConfiguration("slam_params_file"),
+                        {"use_sim_time": LaunchConfiguration("use_sim_time")}],
         ),
         Node( #ahora se lanza con lifecycle_manager por si falla el arranque (antes pasaba)
             package="nav2_lifecycle_manager",
