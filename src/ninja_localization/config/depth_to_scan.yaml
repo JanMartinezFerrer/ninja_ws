@@ -1,0 +1,7 @@
+depthimage_to_laserscan:
+  ros__parameters:
+    scan_height: 1 #fila del centro, la que mejor detecta
+    scan_time: 0.033 #1/30 fps
+    range_min: 0.30 #minimo d415
+    range_max: 4.0
+    output_frame: "camera_depth_frame"
