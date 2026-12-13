@@ -1,0 +1,23 @@
+# D415: depth/infra 6/15/30/60/90 fps, color 6/15/30/60 fps
+
+enable_depth: true
+# si es mas grande se pierden paquetes por dds
+depth_module.depth_profile: "424x240x30"
+depth_module.enable_auto_exposure: true
+
+enable_color: true
+rgb_camera.color_profile: "640x480x30"
+rgb_camera.enable_auto_exposure: true
+
+enable_infra1: false #emisor IR desactivado, va bien con ilumiacion alta y paredes con texturas
+enable_infra2: false
+
+pointcloud.enable: false #poindcloud no hace falta muchos recursos. scan usa depth image
+align_depth.enable: false #no neceisto la rgb alineada con depth de momento
+
+#no tiene imu
+enable_gyro: false 
+enable_accel: false 
+
+# el driver publica los frames de la camara, en el urdf solo se define donde esta camera link
+publish_tf: true

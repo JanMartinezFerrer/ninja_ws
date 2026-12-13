@@ -1,0 +1,24 @@
+slam_toolbox:
+  ros__parameters:
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_footprint
+
+    scan_topic: /scan
+    mode: mapping
+
+    resolution: 0.05 #tamaño de celda del mapa
+    min_laser_range: 0.3
+    max_laser_range: 4.0
+
+    # la D415 sólo ve ~69 deg: con los 0.5 m / 0.5 rad por defecto entran muy pocos scans
+    minimum_travel_distance: 0.0 #0.2 caundo gira sobre si mismo no hace mapa
+    minimum_travel_heading: 0.2
+
+    #cuando esta en true, como la odometria es mala el mapa cambia demasiado
+    do_loop_closing: true
+
+    transform_publish_period: 0.02 #50hz, como odom
+    map_update_interval: 5.0 #muy costoso
+
+    use_scan_matching: false #como no tenemos lidar y solo detectamos una pequeña parte, la odometria corregida varia demasiado porque no tiene refeencia, emjor solo mapear

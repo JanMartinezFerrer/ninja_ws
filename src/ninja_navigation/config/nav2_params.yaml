@@ -1,0 +1,330 @@
+#navegacion nav2: no tiene mapa cargado (no ACML), usa SLAM y se navega en el mapa que va creando
+#mppi en vez de dwb: robots omnidireccionales, dwb suele ser para diferenciales (heading en x)
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: false
+    global_frame: "map"
+    robot_base_frame: "base_footprint"
+    odom_topic: "/odometry/filtered"
+    bt_loop_duration: 10                  # ms
+    default_server_timeout: 20            # ms
+    wait_for_service_timeout: 5000
+    default_nav_to_pose_bt_xml: "/opt/ros/lyrical/share/nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml" #reescritpo en launch
+    # default_nav_through_poses_bt_xml: "/opt/ros/lyrical/share/nav2_bt_navigator/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml" #implementacion spin pendiente
+    bt_search_directories:
+      - "/opt/ros/lyrical/share/nav2_bt_navigator/behavior_trees"
+    navigators:
+      - "navigate_to_pose"                # un objetivo (goal de rviz)
+      # - "navigate_through_poses"          # varios puntos seguidos
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    # navigate_through_poses:
+    #   plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+
+#controlador local (mppi): sigue el camino y esquiva obstáculos
+controller_server:
+  ros__parameters:
+    use_sim_time: false
+    controller_frequency: 20.0
+    costmap_update_timeout: 0.30
+    odom_topic: "/odometry/filtered"
+    odom_duration: 0.3
+    min_x_velocity_threshold: 0.001 #omni, sensibilidad a movimientos en x y en y y en yaw
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    use_realtime_priority: false
+    enable_stamped_cmd_vel: true  #se espera twist stamped
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5 #movimiento minimo en cualqueir direccion
+      movement_time_allowance: 10.0 #tiempo maximo apra moverse
+
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25 #m
+      yaw_goal_tolerance: 0.25 #rad
+
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 56 #prediccion de 56 periods
+      model_dt: 0.05
+      batch_size: 2000 #calulso de trayectoria por periodo
+      ax_max: 1.5
+      ax_min: -1.5
+      ay_max: 1.5
+      az_max: 3.5
+      vx_std: 0.2
+      vy_std: 0.1
+      wz_std: 0.4
+      vx_max: 0.5
+      vx_min: -0.2 #detras no hay sensor
+      vy_max: 0.5
+      wz_max: 3.14
+      iteration_count: 1 #ina iteracion por period
+      prune_distance: 1.7
+      transform_tolerance: 0.1
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "Omni"
+      Omni:
+        plugin: "mppi::OmniMotionModel"
+      visualize: false #si no publica todas las calucladas
+      regenerate_noises: true 
+
+      TrajectoryVisualizer:
+        trajectory_step: 5 #cada 5 calculos publica una trayectoria
+        time_step: 3
+
+      critics: [
+        "ConstraintCritic", "CostCritic", "GoalCritic",
+        "GoalAngleCritic", "PathAlignCritic", "PathFollowCritic",
+        "PathAngleCritic", "PreferForwardCritic"]
+
+      ConstraintCritic: #penalty para clampear velocidades
+        enabled: true
+        cost_power: 1 #exponente del error(lineal, cuadratico...)
+        cost_weight: 4.0 #importancia del criterio
+
+      GoalCritic: #se activa para atraer el robot al objetvo
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4 #distancia al objetivo para activar
+
+      GoalAngleCritic: #se activa para orientar el robot al objetvo
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+
+      CostCritic: #penatly a las trayectorias que tocan obstaculos del costmap (local y global)
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        critical_cost: 300.0
+        consider_footprint: false #no hay footpint definida, es mas costoso y se usa sobretodo para robots alargados
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0 #si esta cerca baja el peso de colision (por si el destino esta cerca de una pared)
+        trajectory_point_step: 2 #cada dos puntos revisa la colision (mitad de calculo)
+
+      PathAlignCritic: #penaliza si se sale de la trayectoria
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05 #si se bloquea el 0,05 de la trayectoria se permite salir para rodear obstaculo
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false #si no habria heading en x
+ 
+      PathAngleCritic: #orienta x hacia el camino
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 0.5
+        mode: 0
+
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+
+      PathFollowCritic: #penaliza si el robot no se mueve, motor de avance
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5 #lo ahce avanzar ahcia 5 puntos alante
+        threshold_to_consider: 1.4 #se apaga aqui para que empieze el goal critic (debe tener el mismo valor)
+
+
+# costmap local: cuadrado de 3x3 m que se mueve con el robot a frecuencia alta, apra obstaculos dinamics
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: false
+      update_frequency: 20.0 #igual que controller
+      publish_frequency: 2.0
+      global_frame: "odom"
+      robot_base_frame: "base_footprint"
+      rolling_window: true #se mueve con el robot, permite explorar fuera del mapa
+      width: 2
+      height: 2
+      resolution: 0.05
+      robot_radius: 0.15 #radio del chasis del robot+ tolerancias de odometria 
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"] #por probar: denoise layer si hay mucho ruido
+      static_layer: #el local tambien recuerda, si puede ser que no detecte algo porque ha desaparecido o porque esta muy cerca y se puede chocar con una apred
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+      obstacle_layer: #lo que ve el scan, aporta obstaculos al costmap local
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: "scan" #d415 pasada a scan
+        scan:
+          topic: "/scan"
+          data_type: "LaserScan"
+          marking: true
+          clearing: true
+          obstacle_min_range: 0.2
+          obstacle_max_range: 3.5
+          raytrace_min_range: 0.2  # Igualar al mínimo real del láser
+          raytrace_max_range: 4.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 10.0 #lo rápido que baja el coste con la distancia. Si es equeño se queda mucho tiempo pensado, si es muy grante se acerca mucho y alomejor por ahi no era
+        inflation_radius: 0.5 #por si hay huecos estrechos
+      always_send_full_costmap: true
+
+
+# costmap global: el mapa de slam (crece mientras se explora) + obstáculos del /scan
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: false
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: "map"
+      robot_base_frame: "base_footprint"
+      rolling_window: true
+      width: 20
+      height: 20
+      resolution: 0.05
+      robot_radius: 0.11
+      track_unknown_space: true #el robot intenta a ir sitios fuera de su mapa
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"] #standard: static_layer + obstaculos del scan + inflation_layer
+      static_layer: #suscripcion a map
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+        subscribe_to_updates: true #solo actualiza, no reescribe entero
+      obstacle_layer: #ver obstaculos antes de actualizar el mapa, por si lo ponen muy rapido
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        observation_sources: "scan"
+        scan:
+          topic: "/scan"
+          data_type: "LaserScan"
+          marking: true
+          clearing: true
+          obstacle_max_range: 3.5
+          raytrace_max_range: 4.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.5
+      always_send_full_costmap: true
+
+
+# planificador global: camino mas corto desde initial pose hasta goal o waypoint, sin geometrias ni fisicas ni nada
+planner_server:
+  ros__parameters:
+    use_sim_time: false
+    expected_planner_frequency: 2.0
+    planner_plugins:
+      - "GridBased"
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner" #A*
+      tolerance: 0.2 #si el objetivo está ocupado, vale un punto a 0.2 m
+      use_astar: true
+      allow_unknown: true #permite fuera del mapa
+
+
+# suaviza el camino para que no vaya a trompicones (navfn lo hace en escalera por las celdas)
+smoother_server:
+  ros__parameters:
+    use_sim_time: false
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+      refinement_num: 2 #itera 2 veces para refinar resultado
+      enforce_path_inversion: true #por si hay cambios bruscos, como solo hay lidar alante es util
+
+
+# recuperaciones: lo que hace el robot cuando se atasca
+behavior_server:
+  ros__parameters:
+    use_sim_time: false
+    local_costmap_topic: "local_costmap/costmap_raw"
+    global_costmap_topic: "global_costmap/costmap_raw"
+    local_footprint_topic: "local_costmap/published_footprint"
+    global_footprint_topic: "global_costmap/published_footprint"
+    cycle_frequency: 10.0
+    behavior_plugins:
+      - "spin"
+      - "backup"
+      - "drive_on_heading"
+      - "wait"
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    local_frame: "odom"
+    global_frame: "map"
+    robot_base_frame: "base_footprint"
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 0.65
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.0
+    enable_stamped_cmd_vel: true
+
+
+# velocity smoother: recibe cmd_vel_nav, filtra y envia a /omni_wheel_controller/cmd_vel
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: false
+    smoothing_frequency: 20.0
+    scale_velocities: false
+    feedback: "OPEN_LOOP" #la odometria no es tan fiable
+    # [x, y, giro]: mismos límites que el dwb
+    max_velocity: [0.5, 0.5, 3.14]
+    min_velocity: [-0.2, -0.5, -3.14]
+    max_accel: [1.5, 1.5, 3.0]
+    max_decel: [-1.5, -1.5, -3.0]
+    odom_topic: "/odometry/filtered"
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0                 # 1 s sin órdenes -> para el robot
+
+#sigue cada punto y espera un inpt para seguir
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: false
+    loop_rate: 20
+    stop_on_failure: false  #por decidir, igual interes aque se pare si no realiza la accion
+    action_server_result_timeout: 900.0 #tiempo total de goal (varios waypoints)
+    waypoint_task_executor_plugin: "input_at_waypoint" #cada waypoint espera un input para seguir
+    input_at_waypoint:
+      plugin: "nav2_waypoint_follower::InputAtWaypoint"
+      enabled: True
+      timeout: 10.0 #tiempo para recibir cada accion
+      input_topic: "input_at_waypoint/input"
+    enable_stamped_cmd_vel: true
+
+
+# enciende los nodos de nav2 en orden (sin esto no hacen nada)
+lifecycle_manager_nav2: # lifecycle_manager_navigation: tag vieja, no va el panel de rviz
+  ros__parameters:
+    use_sim_time: false
+    autostart: true
+    node_names:
+      - "controller_server"
+      - "smoother_server"
+      - "planner_server"
+      - "behavior_server"
+      - "bt_navigator"
+      - "velocity_smoother"
+      - "waypoint_follower"
