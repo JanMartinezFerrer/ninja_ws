@@ -1,0 +1,61 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Frame de la rueda: eje de giro = X local (apuntando hacia fuera del robot).
+       La malla STL tiene el eje en su Z (Ø60 mm x 25.5 mm), por eso rot_mesh = "0 pi/2 0".
+       La orientación de cada rueda se da con el yaw del joint (rot), NO con rot_mesh.
+       Con axis = +X, una velocidad positiva empuja el robot en sentido horario,
+       que es el convenio de omni_wheel_drive_controller. -->
+  <xacro:macro name="omni_wheel_macro" params="prefix parent pos rot rot_mesh:='0 ${pi/2} 0'">
+
+    <xacro:property name="w_m" value="0.076"/>
+    <xacro:property name="w_r" value="0.03"/>
+    <xacro:property name="w_h" value="0.0255"/>
+
+    <link name="${prefix}_link">
+
+      <visual>
+        <origin xyz="0 0 0" rpy="${rot_mesh}"/>
+        <geometry>
+          <mesh filename="package://ninja_description/urdf/meshes/omni_wheel.stl" scale="0.001 0.001 0.001"/>
+        </geometry>
+        <material name="gris">
+          <color rgba="0.5 0.5 0.5 1.0"/>
+        </material>
+      </visual>
+
+      <collision>
+        <origin xyz="0 0 0" rpy="${rot_mesh}"/>
+        <geometry>
+          <cylinder radius="${w_r}" length="${w_h}"/>
+        </geometry>
+      </collision>
+
+      <!-- Cilindro macizo con el eje en X -->
+      <inertial>
+        <mass value="${w_m}"/>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <inertia ixx="${0.5*w_m*w_r*w_r}" ixy="0.0" ixz="0.0"
+                 iyy="${w_m*(3*w_r*w_r + w_h*w_h)/12}" iyz="0.0"
+                 izz="${w_m*(3*w_r*w_r + w_h*w_h)/12}"/>
+      </inertial>
+
+    </link>
+
+    <joint name="${prefix}_joint" type="continuous">
+      <origin xyz="${pos}" rpy="${rot}"/>
+      <parent link="${parent}"/>
+      <child link="${prefix}_link"/>
+      <axis xyz="1 0 0"/>
+    </joint>
+
+    <!-- Rueda omni sin modelar los rodillos: sin fricción a lo largo del eje (fdir1 = eje,
+         en el frame del collision, donde el eje es Z) y fricción normal al rodar. -->
+    <gazebo reference="${prefix}_link">
+      <mu1>0.0</mu1>
+      <mu2>1.0</mu2>
+      <fdir1>0 0 1</fdir1>
+    </gazebo>
+
+  </xacro:macro>
+</robot>

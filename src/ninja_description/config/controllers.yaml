@@ -1,0 +1,56 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 100
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    omni_wheel_controller:
+      type: omni_wheel_drive_controller/OmniWheelDriveController
+
+    imu_sensor_broadcaster:
+      type: imu_sensor_broadcaster/IMUSensorBroadcaster
+
+imu_sensor_broadcaster:
+  ros__parameters:
+    sensor_name: imu
+    frame_id: imu_link
+    static_covariance_orientation: [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] #no hay orientacion, -1 significa que no llega
+    #datasheet MPU6500
+    static_covariance_angular_velocity: [1.25e-6, 0.0, 0.0, 0.0, 1.25e-6, 0.0, 0.0, 0.0, 1.25e-6]
+    # chat: acc 300 ug/sqrt(Hz) * sqrt(44.8 Hz) = 0.0197 m/s2 -> var 3.9e-4
+    static_covariance_linear_acceleration: [3.9e-4, 0.0, 0.0, 0.0, 3.9e-4, 0.0, 0.0, 0.0, 3.9e-4]
+
+joint_state_broadcaster:
+  ros__parameters:
+    joints:
+      - omni_wheel_front_joint #joint_F
+      - omni_wheel_back_left_joint #joint_RL
+      - omni_wheel_back_right_joint #joint_RR
+    interfaces:
+      - position
+      - velocity 
+      #modelo sin aceleraciones, el controller omni no tiene implementada aceleraciones
+
+omni_wheel_controller:
+  ros__parameters:
+    #Criterio mano derecha, no se asumen tolerancias mecanicas
+    wheel_names:
+      - omni_wheel_front_joint       # 0
+      - omni_wheel_back_left_joint   # 120
+      - omni_wheel_back_right_joint  # 240°
+    wheel_offset: 3.1415 #esta montado con link x en sentido de joint_F, imponemos pi para que este en sentido de la camara
+    robot_radius: 0.07644   # como urdf
+    wheel_radius: 0.03   # como urdf
+
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    enable_odom_tf: false   # publica la tf el ekf siempre
+    #mira feedback ruedas per odometria (realemte el feedback es falseado, pero si la teensy no recibe el comando no lo publica, un poco mas preciso)
+    open_loop: false 
+    position_feedback: false #si no usa la posicion usa la velocidad. decision de diseño, se calcula la velocidad con el tiempo de la teensy, no del control
+    cmd_vel_timeout: 0.5
+
+    # el ekf sólo usa vx, vy (sacada de los pasos, poco fiable, cov alta)
+    diagonal_covariance:
+      twist: [0.04, 0.04, 0.0, 0.0, 0.0, 0.0] #vx, vy, vz, wx, wy, wz

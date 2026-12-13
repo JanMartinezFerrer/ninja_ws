@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ros2_control para la base omni de 3 ruedas.
+       use_sim:=true  -> Gazebo (gz_ros2_control)
+       use_sim:=false -> ninja_hardware/NinjaHardware (robot real por /dev/esp_master)
+       use_sim:=false use_mock:=true -> mock_components/GenericSystem (para probar sin hardware) -->
+  <xacro:macro name="ninja_ros2_control" params="use_sim:=true use_mock:=false">
+
+    <xacro:macro name="omni_wheel_joint_control" params="name">
+      <joint name="${name}">
+        <command_interface name="velocity">
+          <param name="min">-30.0</param>
+          <param name="max">30.0</param>
+        </command_interface>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+    </xacro:macro>
+
+    <ros2_control name="NinjaSystem" type="system">
+      <hardware>
+        <xacro:if value="${use_sim}">
+          <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+        </xacro:if>
+        <xacro:if value="${not use_sim and use_mock}">
+          <plugin>mock_components/GenericSystem</plugin>
+          <param name="calculate_dynamics">true</param>
+        </xacro:if>
+        <xacro:if value="${not use_sim and not use_mock}">
+          <plugin>ninja_hardware/NinjaHardware</plugin>
+          <param name="serial_port">/dev/esp_master</param>
+          <param name="fw_version">1</param>
+          <param name="enc_timeout_ms">500</param>
+          <param name="max_wheel_accel">50.0</param>  <!-- rad/s², la teensy no hace rampa -->
+        </xacro:if>
+      </hardware>
+
+      <!-- Mismo orden que wheel_names en controllers.yaml -->
+      <xacro:omni_wheel_joint_control name="omni_wheel_front_joint"/>
+      <xacro:omni_wheel_joint_control name="omni_wheel_back_left_joint"/>
+      <xacro:omni_wheel_joint_control name="omni_wheel_back_right_joint"/>
+
+      <!-- IMU: MPU6500 de la ESP robot o sensor imu de gazebo (abajo). El ekf no usa la orientación -->
+      <xacro:unless value="${use_mock}">
+        <sensor name="imu">
+          <state_interface name="orientation.x"/>
+          <state_interface name="orientation.y"/>
+          <state_interface name="orientation.z"/>
+          <state_interface name="orientation.w"/>
+          <state_interface name="angular_velocity.x"/>
+          <state_interface name="angular_velocity.y"/>
+          <state_interface name="angular_velocity.z"/>
+          <state_interface name="linear_acceleration.x"/>
+          <state_interface name="linear_acceleration.y"/>
+          <state_interface name="linear_acceleration.z"/>
+        </sensor>
+      </xacro:unless>
+    </ros2_control>
+
+    <xacro:if value="${use_sim}">
+      <gazebo>
+        <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+          <parameters>$(find ninja_description)/config/controllers.yaml</parameters>
+        </plugin>
+      </gazebo>
+      <gazebo reference="imu_link">
+        <sensor name="imu" type="imu">
+          <always_on>true</always_on>
+          <update_rate>100</update_rate>
+        </sensor>
+      </gazebo>
+    </xacro:if>
+
+  </xacro:macro>
+</robot>
