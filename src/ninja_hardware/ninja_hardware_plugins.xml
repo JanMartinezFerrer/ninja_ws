@@ -1,0 +1,9 @@
+<library path="ninja_hardware">
+  <class name="ninja_hardware/NinjaHardware"
+         type="ninja_hardware::NinjaHardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Hardware interface para el robot omnidireccional Ninja de 3 ruedas.
+    </description>
+  </class>
+</library>
